@@ -1,98 +1,188 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { ArtifactPickerModal } from "@/components/score/ArtifactPickerModal";
+import { CharacterSelectCombo } from "@/components/score/CharacterSelectCombo";
+import { CharacterPortraitBackground } from "@/components/score/CharacterPortraitBackground";
+import { EquippedArtifactsPanel } from "@/components/score/EquippedArtifactsPanel";
+import { RecommendedStatCombo } from "@/components/score/RecommendedStatCombo";
+import { ScoreBreakdownList } from "@/components/score/ScoreBreakdownList";
+import { ScoreSummaryCard } from "@/components/score/ScoreSummaryCard";
+import { SectionHeader } from "@/components/ui/SectionHeader";
+import { getAllArtifacts } from "@/repositories/artifactRepository";
+import { getAllCharacters } from "@/repositories/characterRepository";
+import { calculateBuildScore, getRecommendedStatKey } from "@/services/buildScoring";
+import { ScoreBuildProvider, useScoreBuildStore } from "@/stores/scoreBuildStore";
+import { useUiStore } from "@/stores/uiStore";
+import type { Artifact, ArtifactPart } from "@/types/artifact";
+import type { CharacterProfile } from "@/types/character";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+function ScoreScreenInner() {
+  const insets = useSafeAreaInsets();
+  const { themeMode } = useUiStore();
+  const {
+    artifacts,
+    characters,
+    loading,
+    selectedCharacterId,
+    equippedByPart,
+    recommendedStatKey,
+    setLoading,
+    setArtifacts,
+    setCharacters,
+    setSelectedCharacterId,
+    setRecommendedStatKey,
+    equipArtifact,
+    clearAllEquipped,
+  } = useScoreBuildStore();
 
-export default function HomeScreen() {
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerPart, setPickerPart] = useState<ArtifactPart>("flower");
+
+  useEffect(() => {
+    async function loadData() {
+      setLoading(true);
+      const [artifactData, characterData] = await Promise.all([getAllArtifacts(), getAllCharacters()]);
+      setArtifacts(artifactData);
+      setCharacters(characterData);
+      setSelectedCharacterId((current) => current ?? characterData[0]?.id ?? null);
+      setLoading(false);
+    }
+
+    loadData().catch(console.error);
+  }, [setArtifacts, setCharacters, setLoading, setSelectedCharacterId]);
+
+  const selectedCharacter = useMemo<CharacterProfile | undefined>(
+    () => characters.find((character) => character.id === selectedCharacterId) ?? characters[0],
+    [characters, selectedCharacterId]
+  );
+
+  useEffect(() => {
+    if (!selectedCharacter) return;
+    setRecommendedStatKey(getRecommendedStatKey(selectedCharacter));
+    clearAllEquipped();
+  }, [clearAllEquipped, selectedCharacter, selectedCharacterId, setRecommendedStatKey]);
+
+  const equippedArtifacts = useMemo(() => {
+    const byId = new Map<number, Artifact>();
+    artifacts.forEach((a) => byId.set(a.id, a));
+    return {
+      flower: equippedByPart.flower ? byId.get(equippedByPart.flower) ?? null : null,
+      plume: equippedByPart.plume ? byId.get(equippedByPart.plume) ?? null : null,
+      sands: equippedByPart.sands ? byId.get(equippedByPart.sands) ?? null : null,
+      goblet: equippedByPart.goblet ? byId.get(equippedByPart.goblet) ?? null : null,
+      circlet: equippedByPart.circlet ? byId.get(equippedByPart.circlet) ?? null : null,
+    };
+  }, [artifacts, equippedByPart]);
+
+  const buildScore = useMemo(() => {
+    if (!selectedCharacter) {
+      return calculateBuildScore({
+        character: characters[0] as CharacterProfile,
+        equippedArtifacts: {},
+        recommendedStatKey,
+      });
+    }
+    return calculateBuildScore({
+      character: selectedCharacter,
+      equippedArtifacts,
+      recommendedStatKey,
+    });
+  }, [characters, selectedCharacter, equippedArtifacts, recommendedStatKey]);
+
+  const equippedIds = useMemo(() => {
+    return Object.values(equippedByPart).filter((v): v is number => typeof v === "number");
+  }, [equippedByPart]);
+
+  const bgColor = themeMode === "dark" ? "#090d1d" : "#f8f8ff";
+  const textColor = themeMode === "dark" ? "#f6f7ff" : "#10122b";
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <View style={[styles.container, { backgroundColor: bgColor, paddingTop: insets.top }]}>
+      <CharacterPortraitBackground portraitUri={selectedCharacter?.portraitUri} />
+      {loading ? (
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color="#7c99ff" />
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <SectionHeader title="スコア" subtitle="キャラと推奨ステータスを選び、5部位のスコアを確認します。" />
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+          <CharacterSelectCombo
+            characters={characters}
+            selectedCharacterId={selectedCharacter?.id ?? null}
+            onSelect={(id) => setSelectedCharacterId(id)}
+          />
+
+          <RecommendedStatCombo
+            recommendedStatKey={recommendedStatKey}
+            onSelect={(statKey) => setRecommendedStatKey(statKey)}
+          />
+
+          <EquippedArtifactsPanel
+            equipped={equippedArtifacts}
+            partScores={buildScore.breakdown.partScores}
+            onChangePart={(part) => {
+              setPickerPart(part);
+              setPickerOpen(true);
+            }}
+            onClearPart={(part) => equipArtifact(part, null)}
+            onClearAll={clearAllEquipped}
+          />
+
+          <ScoreSummaryCard score={buildScore} />
+          <ScoreBreakdownList score={buildScore} />
+
+          <Text style={[styles.hint, { color: textColor }]}>
+            キャラ・推奨・装備の変更はリアルタイムで反映されます。
+          </Text>
+        </ScrollView>
+      )}
+
+      <ArtifactPickerModal
+        visible={pickerOpen}
+        part={pickerPart}
+        artifacts={artifacts}
+        equippedIds={equippedIds}
+        onSelect={(artifactId) => {
+          equipArtifact(pickerPart, artifactId);
+          setPickerOpen(false);
+        }}
+        onUnequip={() => {
+          equipArtifact(pickerPart, null);
+          setPickerOpen(false);
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
+    </View>
+  );
+}
+
+export default function ScoreScreen() {
+  return (
+    <ScoreBuildProvider>
+      <ScoreScreenInner />
+    </ScoreBuildProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  container: {
+    flex: 1,
+    padding: 20,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  content: {
+    paddingBottom: 140,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  loaderContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  hint: {
+    marginTop: 8,
+    fontSize: 12,
+    opacity: 0.75,
+    textAlign: "center",
   },
 });
