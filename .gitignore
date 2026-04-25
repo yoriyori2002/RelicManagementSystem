@@ -1,0 +1,13 @@
+# 共通
+.env
+*.log
+.DS_Store
+
+# Node
+node_modules
+dist
+.build
+
+# Expo
+.expo
+.expo-shared
